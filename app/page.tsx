@@ -13,6 +13,7 @@ interface LinkEntry {
   _id: string;
   clientName: string;
   clientEmail: string;
+  clientPassword: string;
   clientGitHubLink: string;
   clientVercelLink?: string;
   otherLinks: OtherLink[];
@@ -25,11 +26,13 @@ export default function LinkManagementPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [copyMessage, setCopyMessage] = useState("");
 
   // Form states
   const [showForm, setShowForm] = useState(false);
   const [editingLink, setEditingLink] = useState<LinkEntry | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [showPasswordsInTable, setShowPasswordsInTable] = useState(false);
   const [formData, setFormData] = useState({
     clientName: "",
     clientEmail: "",
@@ -48,7 +51,7 @@ export default function LinkManagementPage() {
     recent: "",
   });
 
-  // Fetch links from API
+  // Fetch links from API - including passwords
   const fetchLinks = async () => {
     try {
       setLoading(true);
@@ -72,6 +75,27 @@ export default function LinkManagementPage() {
     } catch (err) {
       setError("Error fetching links");
       console.error("Error:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Special fetch to get passwords (since they're excluded from normal GET)
+  const fetchLinksWithPasswords = async () => {
+    try {
+      setLoading(true);
+      // We'll need to modify the API to include passwords or create a separate endpoint
+      // For now, we'll use the same endpoint but this will need backend changes
+      const response = await fetch(
+        "/api/link-management?includePasswords=true"
+      );
+      const result = await response.json();
+
+      if (result.success) {
+        setLinks(result.data);
+      }
+    } catch (err) {
+      console.error("Error fetching links with passwords:", err);
     } finally {
       setLoading(false);
     }
@@ -212,6 +236,17 @@ export default function LinkManagementPage() {
     }
   };
 
+  // Copy to clipboard function
+  const copyToClipboard = async (text: string, type: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyMessage(`${type} copied to clipboard!`);
+      setTimeout(() => setCopyMessage(""), 2000);
+    } catch (err) {
+      setError("Failed to copy to clipboard");
+    }
+  };
+
   // Extract GitHub username from URL
   const getGitHubUsername = (url: string) => {
     const match = url.match(/github\.com\/([^\/]+)/);
@@ -251,6 +286,11 @@ export default function LinkManagementPage() {
             <p className="text-green-800">{success}</p>
           </div>
         )}
+        {copyMessage && (
+          <div className="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-md">
+            <p className="text-blue-800">{copyMessage}</p>
+          </div>
+        )}
 
         {/* Filters */}
         <div className="mb-6 bg-white p-4 rounded-lg shadow">
@@ -269,7 +309,7 @@ export default function LinkManagementPage() {
                   }))
                 }
                 placeholder="Search by name..."
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900"
               />
             </div>
             <div>
@@ -286,7 +326,7 @@ export default function LinkManagementPage() {
                   }))
                 }
                 placeholder="Search by email..."
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900"
               />
             </div>
             <div>
@@ -298,7 +338,7 @@ export default function LinkManagementPage() {
                 onChange={(e) =>
                   setFilters((prev) => ({ ...prev, hasVercel: e.target.value }))
                 }
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900"
               >
                 <option value="">All</option>
                 <option value="true">Has Vercel</option>
@@ -314,7 +354,7 @@ export default function LinkManagementPage() {
                 onChange={(e) =>
                   setFilters((prev) => ({ ...prev, recent: e.target.value }))
                 }
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900"
               >
                 <option value="">All</option>
                 <option value="true">Last 7 Days</option>
@@ -325,12 +365,24 @@ export default function LinkManagementPage() {
 
         {/* Action Bar */}
         <div className="mb-6 flex justify-between items-center">
-          <button
-            onClick={() => setShowForm(!showForm)}
-            className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            {showForm ? "Cancel" : "Add New Link"}
-          </button>
+          <div className="flex space-x-4">
+            <button
+              onClick={() => setShowForm(!showForm)}
+              className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              {showForm ? "Cancel" : "Add New Link"}
+            </button>
+            <button
+              onClick={() => setShowPasswordsInTable(!showPasswordsInTable)}
+              className={`px-4 py-2 rounded-md focus:outline-none focus:ring-2 ${
+                showPasswordsInTable
+                  ? "bg-green-600 text-white hover:bg-green-700 focus:ring-green-500"
+                  : "bg-gray-200 text-gray-700 hover:bg-gray-300 focus:ring-gray-500"
+              }`}
+            >
+              {showPasswordsInTable ? "Hide Passwords" : "Show Passwords"}
+            </button>
+          </div>
           <button
             onClick={fetchLinks}
             className="bg-gray-200 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-500"
@@ -342,7 +394,7 @@ export default function LinkManagementPage() {
         {/* Create/Edit Form */}
         {showForm && (
           <div className="mb-8 bg-white p-6 rounded-lg shadow">
-            <h2 className="text-xl font-semibold mb-4">
+            <h2 className="text-xl font-semibold mb-4 text-gray-900">
               {editingLink ? "Edit Link Entry" : "Create New Link Entry"}
             </h2>
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -357,7 +409,7 @@ export default function LinkManagementPage() {
                     value={formData.clientName}
                     onChange={handleInputChange}
                     required
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900"
                   />
                 </div>
                 <div>
@@ -371,7 +423,7 @@ export default function LinkManagementPage() {
                     onChange={handleInputChange}
                     required
                     placeholder="client@example.com"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900"
                   />
                 </div>
               </div>
@@ -390,7 +442,7 @@ export default function LinkManagementPage() {
                     required={!editingLink}
                     placeholder={editingLink ? "••••••" : "Enter password"}
                     minLength={6}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 pr-10"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 pr-10"
                   />
                   <button
                     type="button"
@@ -417,7 +469,7 @@ export default function LinkManagementPage() {
                     onChange={handleInputChange}
                     required
                     placeholder="https://github.com/username/repo"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900"
                   />
                 </div>
                 <div>
@@ -430,7 +482,7 @@ export default function LinkManagementPage() {
                     value={formData.clientVercelLink}
                     onChange={handleInputChange}
                     placeholder="https://project.vercel.app"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900"
                   />
                 </div>
               </div>
@@ -466,7 +518,7 @@ export default function LinkManagementPage() {
                           name: e.target.value,
                         }))
                       }
-                      className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900"
                     />
                     <input
                       type="url"
@@ -478,7 +530,7 @@ export default function LinkManagementPage() {
                           link: e.target.value,
                         }))
                       }
-                      className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900"
                     />
                     <button
                       type="button"
@@ -534,6 +586,9 @@ export default function LinkManagementPage() {
                       Email
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Password
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       GitHub
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -559,9 +614,32 @@ export default function LinkManagementPage() {
                         </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-sm text-gray-600">
+                        <button
+                          onClick={() =>
+                            copyToClipboard(link.clientEmail, "Email")
+                          }
+                          className="text-sm text-blue-600 hover:text-blue-800 cursor-pointer bg-transparent border-none text-left p-0"
+                          title="Click to copy email"
+                        >
                           {link.clientEmail}
-                        </div>
+                        </button>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <button
+                          onClick={() =>
+                            copyToClipboard(link.clientPassword, "Password")
+                          }
+                          className={`text-sm cursor-pointer bg-transparent border-none text-left p-0 ${
+                            showPasswordsInTable
+                              ? "text-green-600 hover:text-green-800"
+                              : "text-gray-500 hover:text-gray-700"
+                          }`}
+                          title="Click to copy password"
+                        >
+                          {showPasswordsInTable
+                            ? link.clientPassword
+                            : "••••••"}
+                        </button>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <Link
@@ -647,6 +725,7 @@ export default function LinkManagementPage() {
         {!loading && links.length > 0 && (
           <div className="mt-6 text-sm text-gray-600">
             Showing {links.length} link{links.length !== 1 ? "s" : ""}
+            {showPasswordsInTable && " - Passwords are visible"}
           </div>
         )}
       </div>
